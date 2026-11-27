@@ -11,11 +11,15 @@ export default async function SettingsPage() {
     }),
     db.profile.findUnique({
       where: { userId: session!.user!.id! },
-      select: { socialLinks: true, seoTitle: true, seoDescription: true },
+      select: { socialLinks: true },
     }),
   ])
 
   const socialLinks = (profile?.socialLinks ?? {}) as Record<string, string>
+  // Seule valeur non-textuelle du JSON : lue à part pour garder le cast ci-dessus.
+  // Absente = vignette active (comportement par défaut du lien libre).
+  const thumbnailEnabled =
+    (profile?.socialLinks as { customLinkThumbnail?: boolean } | null)?.customLinkThumbnail !== false
 
   return (
     <div className="p-4 sm:p-8 max-w-xl">
@@ -37,8 +41,8 @@ export default async function SettingsPage() {
           spotify: socialLinks.spotify ?? "",
           customLinkTitle: socialLinks.customLinkTitle ?? "",
           customLinkUrl: socialLinks.customLinkUrl ?? "",
-          seoTitle: profile?.seoTitle ?? "",
-          seoDescription: profile?.seoDescription ?? "",
+          customLinkThumbnail: thumbnailEnabled,
+          customLinkThumbnailUrl: socialLinks.customLinkThumbnailUrl ?? "",
         }}
       />
     </div>

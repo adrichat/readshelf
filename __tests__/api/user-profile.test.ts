@@ -55,6 +55,36 @@ describe("PATCH /api/user/profile", () => {
     expect(res.status).toBe(400)
   })
 
+  it("returns 400 when the thumbnail flag is not a boolean", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "u1" } } as never)
+    const res = await PATCH(makeRequest({ socialLinks: { customLinkThumbnail: "yes" } }))
+    expect(res.status).toBe(400)
+  })
+
+  it("returns 400 for a thumbnail URL with a forbidden protocol", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "u1" } } as never)
+    const res = await PATCH(
+      makeRequest({ socialLinks: { customLinkThumbnailUrl: "javascript:alert(1)" } })
+    )
+    expect(res.status).toBe(400)
+  })
+
+  it("accepts a resolved thumbnail alongside the custom link", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "u1" } } as never)
+    vi.mocked(db.user.update).mockResolvedValue({ displayName: null, bio: null, image: null } as never)
+    const res = await PATCH(
+      makeRequest({
+        socialLinks: {
+          customLinkTitle: "Ma vidéo",
+          customLinkUrl: "https://youtu.be/dQw4w9WgXcQ",
+          customLinkThumbnail: true,
+          customLinkThumbnailUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+        },
+      })
+    )
+    expect(res.status).toBe(200)
+  })
+
   it("updates displayName/bio on the happy path", async () => {
     vi.mocked(auth).mockResolvedValue({ user: { id: "u1" } } as never)
     vi.mocked(db.user.update).mockResolvedValue({ displayName: "Bob", bio: "hi", image: null } as never)

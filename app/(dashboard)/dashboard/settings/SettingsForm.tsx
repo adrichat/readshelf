@@ -13,6 +13,7 @@ import {
   normalizeSocialUrl,
   isValidCustomLinkUrl,
   CUSTOM_LINK_TITLE_MAX,
+  hostLabel,
 } from "@/lib/social-links"
 
 interface Props {
@@ -31,8 +32,8 @@ interface Props {
     spotify: string
     customLinkTitle: string
     customLinkUrl: string
-    seoTitle: string
-    seoDescription: string
+    customLinkThumbnail: boolean
+    customLinkThumbnailUrl: string
   }
 }
 
@@ -90,8 +91,15 @@ export function SettingsForm({ isPremium, initialData }: Props) {
   const [customLinkTitle, setCustomLinkTitle] = useState(initialData.customLinkTitle)
   const [customLinkUrl, setCustomLinkUrl] = useState(initialData.customLinkUrl)
   const [customLinkError, setCustomLinkError] = useState("")
-  const [seoTitle, setSeoTitle] = useState(initialData.seoTitle)
-  const [seoDescription, setSeoDescription] = useState(initialData.seoDescription)
+  const [thumbEnabled, setThumbEnabled] = useState(initialData.customLinkThumbnail)
+  const [thumbUrl, setThumbUrl] = useState(initialData.customLinkThumbnailUrl)
+  // URL du lien à laquelle correspond la vignette actuelle : évite de
+  // redemander la même résolution, et de garder une vignette périmée quand
+  // l'utilisateur change de destination.
+  const [thumbResolvedFor, setThumbResolvedFor] = useState(
+    initialData.customLinkThumbnailUrl ? initialData.customLinkUrl : ""
+  )
+  const [thumbLoading, setThumbLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState("")
@@ -134,6 +142,43 @@ export function SettingsForm({ isPremium, initialData }: Props) {
     }
   }
 
+  // Demande au serveur la vignette de la destination (voir
+  // /api/link-preview) : image Open Graph de la page, ou miniature de la vidéo
+  // pour les plateformes reconnues. Chaîne vide = pas de vignette.
+  async function fetchThumbnail(url: string): Promise<string> {
+    setThumbLoading(true)
+    try {
+      const res = await fetch("/api/link-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      })
+      if (!res.ok) return ""
+      const data = await res.json()
+      return typeof data?.thumbnailUrl === "string" ? data.thumbnailUrl : ""
+    } catch {
+      return ""
+    } finally {
+      setThumbLoading(false)
+    }
+  }
+
+  // Résout la vignette si la destination a changé, et renvoie l'URL à
+  // enregistrer (utilisée à la fois à la saisie et à la sauvegarde).
+  async function syncThumbnail(rawUrl: string): Promise<string> {
+    const url = normalizeSocialUrl(rawUrl)
+    if (!url || !isValidCustomLinkUrl(url)) {
+      setThumbUrl("")
+      setThumbResolvedFor("")
+      return ""
+    }
+    if (url === thumbResolvedFor) return thumbUrl
+    const found = await fetchThumbnail(url)
+    setThumbUrl(found)
+    setThumbResolvedFor(url)
+    return found
+  }
+
   async function save() {
     setError("")
 
@@ -173,42 +218,35 @@ export function SettingsForm({ isPremium, initialData }: Props) {
     setCustomLinkUrl(normalizedCustomUrl)
 
     setSaving(true)
-    const requests = [
-      fetch("/api/user/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          displayName,
-          bio,
-          socialLinks: {
-            ...normalizedSocials,
-            customLinkTitle: trimmedTitle,
-            customLinkUrl: normalizedCustomUrl,
-          },
-          ...(imageDirty && { image }),
-        }),
+    // Le champ a pu être modifié sans repasser par le `onBlur` (validation au
+    // clavier puis clic direct sur Sauvegarder) : on resynchronise ici.
+    const thumbnailUrl = normalizedCustomUrl && thumbEnabled ? await syncThumbnail(normalizedCustomUrl) : ""
+
+    const res = await fetch("/api/user/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        displayName,
+        bio,
+        socialLinks: {
+          ...normalizedSocials,
+          customLinkTitle: trimmedTitle,
+          customLinkUrl: normalizedCustomUrl,
+          customLinkThumbnail: thumbEnabled,
+          customLinkThumbnailUrl: thumbnailUrl,
+        },
+        ...(imageDirty && { image }),
       }),
-    ]
-    if (isPremium) {
-      requests.push(
-        fetch("/api/profile", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ seoTitle, seoDescription }),
-        })
-      )
-    }
-    const results = await Promise.all(requests)
+    })
     setSaving(false)
-    if (results.every((r) => r.ok)) {
+    if (res.ok) {
       setImageDirty(false)
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
     } else {
-      const failed = results.find((r) => !r.ok)
       let message = "Une erreur est survenue."
       try {
-        const data = await failed?.json()
+        const data = await res.json()
         if (data?.error === "PREMIUM_REQUIRED")
           message = "Les GIF animés sont réservés aux comptes Premium."
         else if (data?.error === "IMAGE_TOO_LARGE") message = "Image trop lourde."
@@ -399,63 +437,83 @@ export function SettingsForm({ isPremium, initialData }: Props) {
               const value = normalizeSocialUrl(e.target.value)
               if (value && !isValidCustomLinkUrl(value)) {
                 setCustomLinkError("URL invalide.")
+                return
               }
+              // Résolution dès la saisie : l'utilisateur voit la vignette
+              // avant d'enregistrer, et sait donc à quoi ressemblera sa page.
+              if (thumbEnabled) void syncThumbnail(value)
             }}
             placeholder="https://..."
             className="bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/10 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600 text-sm"
           />
           {customLinkError && <p className="text-xs text-red-400 mt-1">{customLinkError}</p>}
         </div>
-      </div>
 
-      {/* SEO — Premium */}
-      <div className={`flex flex-col gap-4 ${isPremium ? "" : "opacity-60"}`}>
-        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300 border-b border-gray-200 dark:border-white/8 pb-2 flex items-center">
-          SEO
-          {!isPremium && (
-            <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 ml-2 font-normal">
-              <Sparkles className="w-3 h-3" />
-              Premium
-            </span>
+        {/* Vignette du lien libre */}
+        <div className="rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/[0.02] p-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-200">Vignette d&apos;aperçu</p>
+              <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
+                Affiche une miniature de la destination à côté du titre — la vignette de la vidéo pour
+                un lien YouTube, l&apos;image d&apos;aperçu du site sinon.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={thumbEnabled}
+              aria-label="Afficher une vignette d'aperçu pour le lien libre"
+              onClick={() => {
+                const next = !thumbEnabled
+                setThumbEnabled(next)
+                if (next) void syncThumbnail(customLinkUrl)
+              }}
+              className={`relative w-11 h-6 shrink-0 rounded-full transition-colors ${
+                thumbEnabled ? "bg-amber-600" : "bg-gray-300 dark:bg-white/15"
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-[left] ${
+                  thumbEnabled ? "left-[22px]" : "left-0.5"
+                }`}
+              />
+            </button>
+          </div>
+
+          {thumbEnabled && (
+            <div className="mt-4">
+              {thumbLoading ? (
+                <p className="text-xs text-gray-500">Recherche de la vignette…</p>
+              ) : !customLinkUrl.trim() ? (
+                <p className="text-xs text-gray-500">Ajoute une URL pour voir son aperçu.</p>
+              ) : normalizeSocialUrl(customLinkUrl) !== thumbResolvedFor ? (
+                <p className="text-xs text-gray-500">La vignette sera cherchée à l&apos;enregistrement.</p>
+              ) : thumbUrl ? (
+                // Aperçu fidèle à la carte de la page publique
+                <div className="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 p-2.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={thumbUrl}
+                    alt=""
+                    className="w-20 h-[45px] rounded-lg object-cover bg-gray-100 dark:bg-white/10 shrink-0"
+                    referrerPolicy="no-referrer"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate text-gray-900 dark:text-white">
+                      {customLinkTitle.trim() || "Titre du lien"}
+                    </p>
+                    <p className="text-xs text-gray-500 truncate">{hostLabel(customLinkUrl)}</p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-gray-500">
+                  Ce site ne propose pas d&apos;image d&apos;aperçu — le lien s&apos;affichera avec son icône.
+                </p>
+              )}
+            </div>
           )}
-        </h2>
-        <p className="text-xs text-gray-600 dark:text-gray-400 -mt-2">
-          Personnalise le titre et la description de ta page dans les résultats de recherche.
-        </p>
-
-        <div>
-          <Label className="text-sm text-gray-600 dark:text-gray-400 mb-2 block">Titre SEO</Label>
-          <Input
-            value={seoTitle}
-            onChange={(e) => setSeoTitle(e.target.value)}
-            placeholder="Ma bibliothèque — Prénom"
-            maxLength={60}
-            disabled={!isPremium}
-            className="bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/10 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600"
-          />
         </div>
-
-        <div>
-          <Label className="text-sm text-gray-600 dark:text-gray-400 mb-2 block">Description SEO</Label>
-          <Textarea
-            value={seoDescription}
-            onChange={(e) => setSeoDescription(e.target.value)}
-            placeholder="Découvre mes lectures, mes coups de cœur…"
-            rows={2}
-            maxLength={160}
-            disabled={!isPremium}
-            className="bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/10 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600 resize-none"
-          />
-        </div>
-
-        {!isPremium && (
-          <Link
-            href="/dashboard/premium"
-            className="text-xs text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
-          >
-            Débloquer avec Premium →
-          </Link>
-        )}
       </div>
 
       {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}

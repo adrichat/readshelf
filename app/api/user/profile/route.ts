@@ -4,7 +4,13 @@ import { db } from "@/lib/db"
 import { requireAuth } from "@/lib/require-auth"
 import { rateLimit } from "@/lib/rate-limit"
 import { parseJsonBody } from "@/lib/api/parse-body"
-import { SOCIAL_FIELDS, isValidSocialUrl, isValidCustomLinkUrl, CUSTOM_LINK_TITLE_MAX } from "@/lib/social-links"
+import {
+  SOCIAL_FIELDS,
+  isValidSocialUrl,
+  isValidCustomLinkUrl,
+  isValidThumbnailUrl,
+  CUSTOM_LINK_TITLE_MAX,
+} from "@/lib/social-links"
 
 // Payloads d'avatar en base64 potentiellement volumineux envoyés en boucle
 // par un compte connecté — limité par utilisateur.
@@ -74,7 +80,12 @@ export async function PATCH(req: NextRequest) {
   if (error) return error
   const { displayName, bio, socialLinks, image } = data
 
-  const CUSTOM_LINK_KEYS = ["customLinkTitle", "customLinkUrl"]
+  const CUSTOM_LINK_KEYS = [
+    "customLinkTitle",
+    "customLinkUrl",
+    "customLinkThumbnail",
+    "customLinkThumbnailUrl",
+  ]
 
   if (socialLinks !== undefined) {
     if (typeof socialLinks !== "object" || socialLinks === null) {
@@ -101,6 +112,20 @@ export async function PATCH(req: NextRequest) {
     }
     // Un lien libre sans titre n'a pas de libellé à afficher : les deux vont ensemble.
     if (customUrl && !customTitle?.trim()) {
+      return NextResponse.json({ error: "INVALID_CUSTOM_LINK" }, { status: 400 })
+    }
+
+    // Vignette : un booléen (l'option est désactivable) et l'URL résolue par
+    // /api/link-preview. Chaîne vide = pas de vignette trouvée, c'est valide.
+    const thumbnailEnabled = links.customLinkThumbnail
+    if (thumbnailEnabled !== undefined && typeof thumbnailEnabled !== "boolean") {
+      return NextResponse.json({ error: "INVALID_CUSTOM_LINK" }, { status: 400 })
+    }
+    const thumbnailUrl = links.customLinkThumbnailUrl
+    if (thumbnailUrl !== undefined && typeof thumbnailUrl !== "string") {
+      return NextResponse.json({ error: "INVALID_CUSTOM_LINK" }, { status: 400 })
+    }
+    if (typeof thumbnailUrl === "string" && thumbnailUrl !== "" && !isValidThumbnailUrl(thumbnailUrl)) {
       return NextResponse.json({ error: "INVALID_CUSTOM_LINK" }, { status: 400 })
     }
 

@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react"
 import { BookCard } from "./BookCard"
 import { LibraryShelves } from "./LibraryShelves"
-import { foregroundFor, luminance, readableTextOn, type ProfileFg } from "@/lib/profile-colors"
+import { ensureContrast, foregroundFor, luminance, readableTextOn, type ProfileFg } from "@/lib/profile-colors"
 import { compareAuthors } from "@/lib/author-name"
 
 const STATUS_LABELS: Record<string, string> = {
@@ -18,6 +18,10 @@ type SortBy = "status" | "title" | "author"
 type FilterStatus = "ALL" | "READING" | "READ" | "TO_READ" | "ABANDONED"
 
 const STATUS_ORDER: Record<string, number> = { READING: 0, READ: 1, TO_READ: 2, ABANDONED: 3 }
+
+// Surface de la barre de filtres — assez sombre pour porter du texte clair
+// quel que soit le fond du profil derrière elle.
+const CONTROL_BAR_COLOR = "#0c0c12"
 
 interface Book {
   id: string
@@ -49,10 +53,13 @@ export function ProfileBooks({
   const [filter, setFilter] = useState<FilterStatus>("ALL")
   const [sort, setSort] = useState<SortBy>("status")
 
-  // La barre de contrôle a son propre fond sombre : le texte de la pastille
-  // active dépend de l'accent, et un accent quasi noir retombe sur du clair
+  // La barre de contrôle a son propre fond sombre (quasi opaque, cf. plus
+  // bas) : sa luminance est donc connue, et la couleur d'accent utilisée
+  // dessus est ajustée pour rester lisible — un accent sombre ne devenait
+  // lisible qu'en dessous d'un seuil arbitraire, et restait illisible juste
+  // au-dessus.
   const accentPillText = readableTextOn(accentColor)
-  const accentOnBar = luminance(accentColor) < 0.05 ? "#e5e7eb" : accentColor
+  const accentOnBar = ensureContrast(accentColor, luminance(CONTROL_BAR_COLOR))
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {}
@@ -87,8 +94,13 @@ export function ProfileBooks({
       <div
         className="flex items-center gap-3 mb-6 sm:mb-8 px-4 py-3 rounded-2xl overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style={{
-          // Suffisamment opaque pour rester une surface sombre sur fond clair
-          background: "rgba(12,12,18,0.72)",
+          // Quasi opaque : sur un fond de profil clair, une surface à 72 %
+          // laissait remonter assez de blanc pour que son propre texte clair
+          // passe sous le seuil de lisibilité.
+          // = CONTROL_BAR_COLOR à 92 % (écrit en rgba plutôt qu'en color-mix :
+          // cette page est surtout ouverte depuis les navigateurs intégrés des
+          // applis mobiles, dont on ne choisit pas la version).
+          background: "rgba(12,12,18,0.92)",
           backdropFilter: "blur(10px)",
           border: "1px solid rgba(255,255,255,0.08)",
         }}

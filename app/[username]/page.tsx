@@ -4,15 +4,24 @@ import Link from "next/link"
 import { Playfair_Display, Merriweather, Crimson_Text } from "next/font/google"
 import { db } from "@/lib/db"
 import { getProfileHeader, getProfileBooks } from "@/lib/profile-page-data"
-import { accentTextColor, backgroundLuminance, foregroundFor } from "@/lib/profile-colors"
-import { SOCIAL_FIELDS, isValidSocialUrl, isValidCustomLinkUrl, getAppDeepLink, type SocialKey } from "@/lib/social-links"
+import { accentTextColor, backgroundLuminance, chipFor, foregroundFor } from "@/lib/profile-colors"
+import {
+  SOCIAL_FIELDS,
+  isValidSocialUrl,
+  isValidCustomLinkUrl,
+  isValidThumbnailUrl,
+  getAppDeepLink,
+  hostLabel,
+  type SocialKey,
+} from "@/lib/social-links"
 import { CoverViewerProvider } from "@/components/profile/CoverViewer"
 import { FavoriteBooks } from "@/components/profile/FavoriteBooks"
 import { ProfileBooks } from "@/components/profile/ProfileBooks"
 import { ProfileEffects } from "@/components/profile/ProfileEffects"
 import { PromoPopup } from "@/components/profile/PromoPopup"
 import { SocialLink } from "@/components/profile/SocialLink"
-import { SocialIcon, CustomLinkIcon } from "@/components/profile/SocialIcon"
+import { SocialIcon } from "@/components/profile/SocialIcon"
+import { CustomLinkCard } from "@/components/profile/CustomLinkCard"
 import type { Metadata } from "next"
 
 // Playfair Display et Merriweather sont des polices variables (voir `axes`
@@ -49,8 +58,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!user) return {}
 
   return {
-    title: user.seoTitle ?? `${user.displayName ?? username} — ReadShelf`,
-    description: user.seoDescription ?? user.bio ?? `La bibliothèque de ${user.displayName ?? username}`,
+    title: `${user.displayName ?? username} — ReadShelf`,
+    description: user.bio ?? `La bibliothèque de ${user.displayName ?? username}`,
   }
 }
 
@@ -106,7 +115,12 @@ export default async function ProfilePage({ params }: Props) {
   // (un fond image est assombri par la couche ci-dessous : on le traite comme sombre)
   const bgLum = hasImageBackground ? 0 : backgroundLuminance(bgValue)
   const fg = foregroundFor(bgLum)
-  const accentText = accentTextColor(accentColor, bgLum, fg)
+  const accentText = accentTextColor(accentColor, bgLum)
+  // Surface opaque des boutons (liens sociaux, badge premium, initiale) :
+  // contraste garanti, quels que soient l'accent et le fond choisis.
+  // `bgValue` n'est pas transmis pour un fond image : la page ne connaît pas
+  // les couleurs du GIF (seule la route média les a).
+  const chip = chipFor(accentColor, bgLum, hasImageBackground ? undefined : bgValue)
 
   // Livres favoris (max 4)
   const favoriteBooks = userBooks
@@ -145,6 +159,10 @@ export default async function ProfilePage({ params }: Props) {
     user.remoteImageUrl ??
     (user.hasImage ? `/api/media/avatar/${encodeURIComponent(username)}?v=${user.userVersion}` : null)
   const socialLinks = (user.socialLinks ?? {}) as Record<string, string>
+  // `customLinkThumbnail` est le seul booléen du JSON (option désactivable) :
+  // lu à part du reste, qui ne contient que des chaînes.
+  const thumbnailOptIn =
+    (user.socialLinks as { customLinkThumbnail?: boolean } | null)?.customLinkThumbnail !== false
 
   // Réseaux avec logo + nom groupés avant ceux en icône seule, pour ne pas
   // les faire alterner dans la rangée.
@@ -159,6 +177,15 @@ export default async function ProfilePage({ params }: Props) {
     !!socialLinks.customLinkUrl &&
     !!socialLinks.customLinkTitle &&
     isValidCustomLinkUrl(socialLinks.customLinkUrl)
+  // Vignette affichée seulement si l'option est active et si la résolution a
+  // trouvé une image (valeur revalidée ici : elle finit dans un `src`).
+  const customLinkThumbnail =
+    hasCustomLink &&
+    thumbnailOptIn &&
+    socialLinks.customLinkThumbnailUrl &&
+    isValidThumbnailUrl(socialLinks.customLinkThumbnailUrl)
+      ? socialLinks.customLinkThumbnailUrl
+      : null
 
   return (
     <div className={`relative isolate min-h-screen ${fontClass}`}>
@@ -169,7 +196,10 @@ export default async function ProfilePage({ params }: Props) {
           immobile au scroll, quel que soit son type. */}
       <div className="viewport-layer -z-20 pointer-events-none" aria-hidden style={backgroundStyle} />
       {hasImageBackground && (
-        <div className="viewport-layer -z-10 pointer-events-none" aria-hidden style={{ backgroundColor: "rgba(0,0,0,0.35)" }} />
+        // Voile assez dense pour que le texte blanc tienne au-dessus de
+        // n'importe quel GIF : la luminance d'un fond image est inconnue au
+        // rendu, on la force donc vers le sombre plutôt que de la supposer.
+        <div className="viewport-layer -z-10 pointer-events-none" aria-hidden style={{ backgroundColor: "rgba(0,0,0,0.52)" }} />
       )}
       {effect && (
         <ProfileEffects
@@ -214,9 +244,9 @@ export default async function ProfilePage({ params }: Props) {
             <div
               className="w-28 h-28 sm:w-36 sm:h-36 rounded-full mb-6 flex items-center justify-center text-4xl sm:text-5xl font-bold"
               style={{
-                background: `linear-gradient(135deg, ${accentColor}30, ${accentColor}10)`,
-                boxShadow: `0 0 0 2px ${accentText}40`,
-                color: accentText,
+                backgroundColor: chip.background,
+                boxShadow: `0 0 0 2px ${accentText}40, ${chip.shadow}`,
+                color: chip.foreground,
               }}
             >
               {displayName.charAt(0).toUpperCase()}
@@ -225,7 +255,9 @@ export default async function ProfilePage({ params }: Props) {
 
           {/* Nom */}
           <h1 className="text-4xl sm:text-5xl font-bold mb-1.5" style={{ color: fg.heading }}>{displayName}</h1>
-          <p className="text-base sm:text-lg mb-4" style={{ color: `${accentText}99` }}>
+          {/* Pleine opacité : l'accent est déjà ajusté au minimum lisible,
+              le diluer en alpha ramenait le contraste sous le seuil. */}
+          <p className="text-base sm:text-lg mb-4" style={{ color: accentText }}>
             @{username}
           </p>
 
@@ -235,9 +267,10 @@ export default async function ProfilePage({ params }: Props) {
               href="/dashboard/premium"
               className="text-sm px-4 py-1.5 rounded-full mb-5 inline-block hover:opacity-75 transition-opacity"
               style={{
-                backgroundColor: `${accentColor}18`,
-                color: accentText,
-                border: `1px solid ${accentText}35`,
+                backgroundColor: chip.background,
+                color: chip.foreground,
+                border: `1px solid ${chip.border}`,
+                boxShadow: chip.shadow,
               }}
             >
               ✦ Lecteur Premium
@@ -251,48 +284,45 @@ export default async function ProfilePage({ params }: Props) {
 
           {/* Liens sociaux */}
           {(activeSocials.length > 0 || hasCustomLink) && (
-            <div className="flex items-center gap-3 sm:gap-3.5 flex-wrap justify-center mb-7">
-              {activeSocials.map((s) => {
-                const showLabel = SOCIAL_KEYS_WITH_LABEL.has(s.key)
-                return (
-                  <SocialLink
-                    key={s.key}
-                    href={socialLinks[s.key]}
-                    appHref={getAppDeepLink(s.key, socialLinks[s.key])}
-                    className={
-                      showLabel
-                        ? "flex items-center gap-2 h-11 sm:h-12 px-4 sm:px-5 rounded-full border transition-all hover:scale-105 text-sm font-medium"
-                        : "flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-full border transition-all hover:scale-110"
-                    }
-                    style={{
-                      borderColor: `${accentText}40`,
-                      color: accentText,
-                      backgroundColor: `${accentColor}10`,
-                    }}
-                    title={s.label}
-                    aria-label={s.label}
-                  >
-                    <SocialIcon social={s.key} className="w-5 h-5 sm:w-[22px] sm:h-[22px] shrink-0" />
-                    {showLabel && <span>{s.label}</span>}
-                  </SocialLink>
-                )
-              })}
+            <div className="w-full flex flex-col items-center gap-4 mb-7">
+              <div className="flex items-center gap-3 sm:gap-3.5 flex-wrap justify-center">
+                {activeSocials.map((s) => {
+                  const showLabel = SOCIAL_KEYS_WITH_LABEL.has(s.key)
+                  return (
+                    <SocialLink
+                      key={s.key}
+                      href={socialLinks[s.key]}
+                      appHref={getAppDeepLink(s.key, socialLinks[s.key])}
+                      className={
+                        showLabel
+                          ? "flex items-center gap-2 h-11 sm:h-12 px-4 sm:px-5 rounded-full border transition-all hover:scale-105 text-sm font-medium"
+                          : "flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-full border transition-all hover:scale-110"
+                      }
+                      style={{
+                        borderColor: chip.border,
+                        color: chip.foreground,
+                        backgroundColor: chip.background,
+                        boxShadow: chip.shadow,
+                      }}
+                      title={s.label}
+                      aria-label={s.label}
+                    >
+                      <SocialIcon social={s.key} className="w-5 h-5 sm:w-[22px] sm:h-[22px] shrink-0" />
+                      {showLabel && <span>{s.label}</span>}
+                    </SocialLink>
+                  )
+                })}
+              </div>
+              {/* Lien libre : sorti de la rangée d'icônes, il a sa propre carte
+                  (une vignette 16/9 n'a pas la même hauteur qu'une pastille ronde) */}
               {hasCustomLink && (
-                <a
+                <CustomLinkCard
                   href={socialLinks.customLinkUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-full border transition-all hover:scale-110"
-                  style={{
-                    borderColor: `${accentText}40`,
-                    color: accentText,
-                    backgroundColor: `${accentColor}10`,
-                  }}
                   title={socialLinks.customLinkTitle}
-                  aria-label={socialLinks.customLinkTitle}
-                >
-                  <CustomLinkIcon className="w-5 h-5 sm:w-[22px] sm:h-[22px]" />
-                </a>
+                  host={hostLabel(socialLinks.customLinkUrl)}
+                  thumbnailUrl={customLinkThumbnail}
+                  chip={chip}
+                />
               )}
             </div>
           )}

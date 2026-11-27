@@ -87,11 +87,8 @@ model Profile {
   effectType      EffectType?
   shelfColor      String         @default("#7a4518")
 
-  socialLinks    Json?
-
-  seoTitle       String?
-  seoDescription String?
-  profileViews   Int            @default(0)
+  socialLinks  Json?
+  profileViews Int   @default(0)
 
   updatedAt DateTime @updatedAt
 

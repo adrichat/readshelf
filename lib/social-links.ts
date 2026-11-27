@@ -115,3 +115,31 @@ export function isValidCustomLinkUrl(value: string): boolean {
   }
   return url.protocol === "https:" || url.protocol === "http:"
 }
+
+// Vignette du lien libre : l'URL est résolue côté serveur (voir
+// lib/link-thumbnail.ts) puis stockée telle quelle dans `socialLinks`. On
+// garde une limite de longueur et un protocole strict, puisque la valeur
+// finit dans un `src` sur la page publique.
+export const CUSTOM_LINK_THUMBNAIL_URL_MAX = 600
+
+export function isValidThumbnailUrl(value: string): boolean {
+  if (value.length > CUSTOM_LINK_THUMBNAIL_URL_MAX) return false
+  if (/\s/.test(value)) return false
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return false
+  }
+  return url.protocol === "https:" || url.protocol === "http:"
+}
+
+// Domaine affiché sous le titre d'un lien libre (« youtube.com »), pour que le
+// visiteur sache où il va avant de cliquer. Chaîne vide si l'URL est inexploitable.
+export function hostLabel(value: string): string {
+  try {
+    return new URL(normalizeSocialUrl(value)).hostname.replace(/^www\./, "")
+  } catch {
+    return ""
+  }
+}

@@ -36,8 +36,6 @@ const PROFILE_HEADER_SQL = `
     p."effectType"::text as "effectType",
     p."shelfColor",
     p."socialLinks",
-    p."seoTitle",
-    p."seoDescription",
     p."profileViews",
     floor(extract(epoch from p."updatedAt"))::bigint as "profileVersion"
   from "User" u
@@ -64,8 +62,6 @@ export interface ProfileHeader {
   effectType: "PARTICLES" | "AMBIENT_GLOW" | "NOISE" | null
   shelfColor: string | null
   socialLinks: unknown
-  seoTitle: string | null
-  seoDescription: string | null
   profileViews: number | null
   profileVersion: bigint | number | null
 }

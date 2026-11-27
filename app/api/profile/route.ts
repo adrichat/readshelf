@@ -19,8 +19,6 @@ const PatchBodySchema = z.object({
   layoutType: z.enum(["GRID", "SHELF", "MOSAIC", "LIBRARY"]).optional(),
   effectType: z.enum(["PARTICLES", "AMBIENT_GLOW", "NOISE"]).nullable().optional(),
   shelfColor: z.string().optional(),
-  seoTitle: z.string().max(60).nullable().optional(),
-  seoDescription: z.string().max(160).nullable().optional(),
   bio: z.string().max(200).nullable().optional(),
   displayName: z.string().max(50).nullable().optional(),
 })
@@ -55,8 +53,6 @@ export async function PATCH(req: NextRequest) {
     layoutType,
     effectType,
     shelfColor,
-    seoTitle,
-    seoDescription,
     bio,
     displayName,
   } = data
@@ -67,8 +63,6 @@ export async function PATCH(req: NextRequest) {
     layoutType !== undefined ||
     effectType !== undefined ||
     shelfColor !== undefined ||
-    seoTitle !== undefined ||
-    seoDescription !== undefined ||
     backgroundType === "IMAGE"
 
   if (hasPremiumFields) {
@@ -112,8 +106,6 @@ export async function PATCH(req: NextRequest) {
       ...(layoutType !== undefined && { layoutType }),
       ...(effectType !== undefined && { effectType }),
       ...(shelfColor !== undefined && { shelfColor }),
-      ...(seoTitle !== undefined && { seoTitle: seoTitle === "" ? null : seoTitle }),
-      ...(seoDescription !== undefined && { seoDescription: seoDescription === "" ? null : seoDescription }),
     },
     create: {
       userId: session.user.id,
@@ -124,8 +116,6 @@ export async function PATCH(req: NextRequest) {
       layoutType: layoutType ?? "GRID",
       effectType: effectType ?? null,
       shelfColor: shelfColor ?? undefined,
-      seoTitle: seoTitle || null,
-      seoDescription: seoDescription || null,
     },
   })
 

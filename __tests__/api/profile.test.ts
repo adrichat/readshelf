@@ -34,7 +34,7 @@ describe("PATCH /api/profile", () => {
   it("returns 403 when a premium field is set on a non-premium account", async () => {
     vi.mocked(auth).mockResolvedValue({ user: { id: "u1" } } as never)
     vi.mocked(db.user.findUnique).mockResolvedValue({ isPremium: false } as never)
-    const res = await PATCH(makeRequest({ seoTitle: "My profile" }))
+    const res = await PATCH(makeRequest({ fontFamily: "playfair" }))
     expect(res.status).toBe(403)
   })
 
@@ -44,9 +44,9 @@ describe("PATCH /api/profile", () => {
     expect(res.status).toBe(400)
   })
 
-  it("returns 400 when seoTitle exceeds the length limit", async () => {
+  it("returns 400 for an unknown visual effect", async () => {
     vi.mocked(auth).mockResolvedValue({ user: { id: "u1" } } as never)
-    const res = await PATCH(makeRequest({ seoTitle: "a".repeat(61) }))
+    const res = await PATCH(makeRequest({ effectType: "LASERS" }))
     expect(res.status).toBe(400)
   })
 
