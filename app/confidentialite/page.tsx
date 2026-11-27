@@ -33,7 +33,7 @@ export default function ConfidentialitePage() {
           <li><strong>Compte :</strong> email, mot de passe (stocké après hachage, jamais en clair), nom d&apos;utilisateur, nom affiché, photo de profil, biographie.</li>
           <li><strong>Connexion via tiers :</strong> si l&apos;Utilisateur se connecte via Google ou Discord, les informations transmises par ces services (identifiant, email, nom, avatar).</li>
           <li><strong>Bibliothèque :</strong> livres ajoutés, statut de lecture, notes, favoris, rayons personnalisés.</li>
-          <li><strong>Personnalisation du profil :</strong> préférences d&apos;apparence (couleurs, polices, fonds, effets), liens sociaux renseignés, titre/description SEO.</li>
+          <li><strong>Personnalisation du profil :</strong> préférences d&apos;apparence (couleurs, polices, fonds, effets), liens sociaux renseignés.</li>
           <li><strong>Usage :</strong> statistiques de vues de profil, séries de connexion (« streak »), succès débloqués.</li>
           <li><strong>Paiement (offre Premium) :</strong> l&apos;éditeur ne stocke aucune donnée bancaire. Ces données sont collectées et traitées directement par Stripe. L&apos;éditeur conserve uniquement l&apos;identifiant client Stripe et le statut Premium du compte.</li>
         </ul>

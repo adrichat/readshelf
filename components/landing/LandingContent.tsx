@@ -357,7 +357,7 @@ export function LandingContent({ isLoggedIn }: { isLoggedIn: boolean }) {
               <div className="text-4xl font-bold mb-1">4,99€</div>
               <p className="text-sm text-amber-400 mb-6">Paiement unique. Tu le gardes pour toujours.</p>
               <ul className="space-y-3 text-sm text-gray-300">
-                {["Badge Lecteur Premium", "Layouts avancés (étagère, mosaïque)", "Polices personnalisées", "Effets spéciaux (particules, lueur)", "Personnalisation avancée", "SEO et métadonnées custom"].map(f => (
+                {["Badge Lecteur Premium", "Layouts avancés (étagère, mosaïque)", "Polices personnalisées", "Effets spéciaux (particules, lueur)", "Personnalisation avancée"].map(f => (
                   <li key={f} className="flex items-center gap-2">
                     <Star className="w-4 h-4 text-amber-400 shrink-0" />
                     {f}

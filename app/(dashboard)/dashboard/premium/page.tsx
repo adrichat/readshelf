@@ -9,7 +9,6 @@ const PREMIUM_FEATURES = [
   "Layouts avancés (étagère, mosaïque)",
   "Polices personnalisées",
   "Effets spéciaux (particules, lueur)",
-  "SEO et métadonnées custom",
 ]
 
 interface Props {
