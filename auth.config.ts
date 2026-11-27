@@ -11,6 +11,14 @@ export const authConfig = {
     Discord({
       clientId: process.env.AUTH_DISCORD_ID!,
       clientSecret: process.env.AUTH_DISCORD_SECRET!,
+      // Discord renvoie désormais `iss=https://discord.com` sur le callback
+      // (RFC 9207). Auth.js compare ce paramètre à l'émetteur du provider ;
+      // sans `issuer`, il compare à son placeholder "https://authjs.dev", la
+      // comparaison échoue et tout le callback part en CallbackRouteError —
+      // affiché à l'utilisateur comme ?error=Configuration.
+      // Le provider garde ses endpoints explicites : renseigner `issuer` ne
+      // déclenche aucune découverte OIDC, ça ne sert qu'à cette comparaison.
+      issuer: "https://discord.com",
     }),
   ],
   session: { strategy: "jwt" },
